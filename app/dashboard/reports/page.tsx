@@ -308,6 +308,13 @@ export default function ReportsPage() {
               </div>
             </Card>
 
+            {selected.aiSummary && (
+              <Card radius="2xl" className="p-6 border-[#E7E6F0]">
+                <h3 className="text-base font-bold text-ink mb-3">Portfolio Intelligence Summary</h3>
+                <p className="text-sm text-ink-muted leading-relaxed">{selected.aiSummary}</p>
+              </Card>
+            )}
+
             {/* Score Breakdown */}
             {selected.scoreBreakdown && (
               <DeveloperScore
