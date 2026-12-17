@@ -25,6 +25,25 @@ import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { Skeleton } from '@/components/ui/Skeleton';
 
+async function readApiResponse(response: Response): Promise<Record<string, unknown>> {
+  if (!response.headers.get('content-type')?.includes('application/json')) {
+    throw new Error(`Unexpected server response (${response.status}). Please refresh and try again.`);
+  }
+
+  let data: unknown;
+  try {
+    data = await response.json();
+  } catch {
+    throw new Error('The server returned an invalid response. Please refresh and try again.');
+  }
+
+  if (typeof data !== 'object' || data === null || Array.isArray(data)) {
+    throw new Error('The server returned an invalid response. Please refresh and try again.');
+  }
+
+  return data as Record<string, unknown>;
+}
+
 export default function AnalyzeForm() {
   const [username, setUsername] = useState('');
   const [loading, setLoading] = useState(false);
@@ -48,17 +67,17 @@ export default function AnalyzeForm() {
         body: JSON.stringify({ username: trimmed, save }),
       });
 
-      const data = await res.json();
+      const data = await readApiResponse(res);
       if (!res.ok) {
         setError({
-          message: data.error || 'Failed to analyze profile.',
-          code: data.code,
-          resetAt: data.resetAt,
+          message: typeof data.error === 'string' ? data.error : 'Failed to analyze profile.',
+          code: typeof data.code === 'string' ? data.code : undefined,
+          resetAt: typeof data.resetAt === 'string' ? data.resetAt : undefined,
         });
         return;
       }
 
-      setResult(data);
+      setResult(data as unknown as AnalysisResult);
       if (save) setSaved(true);
     } catch (err) {
       setError({
