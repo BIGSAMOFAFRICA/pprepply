@@ -6,8 +6,11 @@ const envSchema = z.object({
   DATABASE_URL: z.string().optional(),
   GITHUB_TOKEN: z.string().optional(),
   PAYSTACK_SECRET_KEY: z.string().optional(),
+  PAYSTACK_PUBLIC_KEY: z.string().optional(),
+  NEXT_PUBLIC_PAYSTACK_PUBLIC_KEY: z.string().optional(),
   NEXT_PUBLIC_APP_URL: z.string().optional(),
   GEMINI_API_KEY: z.string().optional(),
+  GEMINI_MODEL: z.string().optional(),
   OPENAI_API_KEY: z.string().optional(),
 });
 

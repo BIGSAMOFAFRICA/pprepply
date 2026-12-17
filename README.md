@@ -44,8 +44,16 @@ Fill in your credentials:
 **Database** — Create a PostgreSQL database (e.g., [Supabase](https://supabase.com), [Railway](https://railway.app), [Neon](https://neon.tech)):
 - `DATABASE_URL=postgresql://user:password@host:5432/preppy`
 
+**Paystack** — Get your API keys from [Paystack Dashboard](https://dashboard.paystack.com/#/settings/developer):
+- `PAYSTACK_SECRET_KEY=sk_live_...`
+- `NEXT_PUBLIC_PAYSTACK_PUBLIC_KEY=pk_live_...`
+
 **GitHub API** — Create a Personal Access Token at [github.com/settings/tokens](https://github.com/settings/tokens) with `public_repo` and `read:user` scopes:
 - `GITHUB_TOKEN=ghp_...`
+
+**Gemini API** — Create an API key in [Google AI Studio](https://aistudio.google.com/apikey):
+- `GEMINI_API_KEY=...`
+- `GEMINI_MODEL=gemini-3.1-flash-lite` (optional; defaults to `gemini-3.1-flash-lite`)
 
 ### 3. Set up the database
 ```bash
