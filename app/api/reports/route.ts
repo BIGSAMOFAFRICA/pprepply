@@ -2,14 +2,22 @@ import { NextRequest, NextResponse } from 'next/server';
 import { auth } from '@clerk/nextjs/server';
 import { prisma } from '@/lib/db';
 
-function isDbUnavailable(error: unknown) {
+function getDatabaseUnavailableMessage(error: unknown) {
   const message = error instanceof Error ? error.message : String(error);
-  return (
+  if (message.includes('Environment variable not found: DATABASE_URL')) {
+    return 'PostgreSQL is not configured. Set DATABASE_URL to load saved reports.';
+  }
+
+  if (
     message.includes("Can't reach database server") ||
     message.includes('ECONNREFUSED') ||
     message.includes('ENOTFOUND') ||
     message.includes('ETIMEDOUT')
-  );
+  ) {
+    return 'PostgreSQL is unavailable. Check DATABASE_URL and database availability.';
+  }
+
+  return null;
 }
 
 export async function GET() {
@@ -27,13 +35,11 @@ export async function GET() {
 
     return NextResponse.json({ reports });
   } catch (error) {
-    if (isDbUnavailable(error)) {
-      // Degrade gracefully if DB is temporarily unreachable.
-      return NextResponse.json(
-        { reports: [], warning: 'Database unavailable (check DATABASE_URL / network / SSL)' },
-        { status: 200 },
-      );
+    const databaseError = getDatabaseUnavailableMessage(error);
+    if (databaseError) {
+      return NextResponse.json({ error: databaseError }, { status: 503 });
     }
+    console.error('[Reports API] Fetch error:', error);
     return NextResponse.json({ error: 'Failed to fetch reports' }, { status: 500 });
   }
 }
@@ -56,12 +62,11 @@ export async function DELETE(req: NextRequest) {
 
     return NextResponse.json({ success: true });
   } catch (error) {
-    if (isDbUnavailable(error)) {
-      return NextResponse.json(
-        { error: 'Database unavailable (check DATABASE_URL / network / SSL)' },
-        { status: 503 },
-      );
+    const databaseError = getDatabaseUnavailableMessage(error);
+    if (databaseError) {
+      return NextResponse.json({ error: databaseError }, { status: 503 });
     }
+    console.error('[Reports API] Delete error:', error);
     return NextResponse.json({ error: 'Failed to delete report' }, { status: 500 });
   }
 }

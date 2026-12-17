@@ -31,26 +31,41 @@ import { cn } from '@/lib/utils';
 export default function ReportsPage() {
   const [reports, setReports] = useState<SavedReport[]>([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
   const [selected, setSelected] = useState<SavedReport | null>(null);
   const [deleting, setDeleting] = useState<string | null>(null);
   const [showMobileDetail, setShowMobileDetail] = useState(false);
 
   useEffect(() => {
     fetch('/api/reports')
-      .then((r) => r.json())
-      .then((d) => {
-        const list = d.reports || [];
+      .then(async (response) => {
+        const data = await response.json();
+        if (!response.ok) {
+          throw new Error(typeof data.error === 'string' ? data.error : 'Failed to load saved reports.');
+        }
+        return data;
+      })
+      .then((data) => {
+        const list = data.reports || [];
         setReports(list);
         if (list.length > 0) setSelected(list[0]);
       })
-      .catch((err) => console.warn('[Reports] Fetch error:', err))
+      .catch((err) => {
+        setError(err instanceof Error ? err.message : 'Failed to load saved reports.');
+        console.error('[Reports] Fetch error:', err);
+      })
       .finally(() => setLoading(false));
   }, []);
 
   const deleteReport = async (id: string) => {
     setDeleting(id);
+    setError(null);
     try {
-      await fetch(`/api/reports?id=${id}`, { method: 'DELETE' });
+      const response = await fetch(`/api/reports?id=${id}`, { method: 'DELETE' });
+      const data = await response.json();
+      if (!response.ok) {
+        throw new Error(typeof data.error === 'string' ? data.error : 'Failed to delete report.');
+      }
       const updated = reports.filter((r) => r.id !== id);
       setReports(updated);
       if (selected?.id === id) {
@@ -58,7 +73,8 @@ export default function ReportsPage() {
         setShowMobileDetail(false);
       }
     } catch (err) {
-      console.warn('[Reports] Delete error:', err);
+      setError(err instanceof Error ? err.message : 'Failed to delete report.');
+      console.error('[Reports] Delete error:', err);
     } finally {
       setDeleting(null);
     }
@@ -86,19 +102,31 @@ export default function ReportsPage() {
   if (!reports.length) {
     return (
       <Card radius="2xl" className="p-10 border-[#E7E6F0]">
-        <EmptyState
-          icon={FileText}
-          title="No saved reports"
-          description="Analyze any developer profile and bookmark it to view long-term score trends and audit history here."
-          actionLabel="Analyze a Profile"
-          actionHref="/dashboard/analyze"
-        />
+        {error ? (
+          <div role="alert" className="text-center">
+            <h2 className="text-base font-semibold text-status-danger mb-2">Could not load saved reports</h2>
+            <p className="text-sm text-ink-muted">{error}</p>
+          </div>
+        ) : (
+          <EmptyState
+            icon={FileText}
+            title="No saved reports"
+            description="Analyze any developer profile and bookmark it to view long-term score trends and audit history here."
+            actionLabel="Analyze a Profile"
+            actionHref="/dashboard/analyze"
+          />
+        )}
       </Card>
     );
   }
 
   return (
     <div className="space-y-6">
+      {error && (
+        <p role="alert" className="rounded-xl border border-status-danger/20 bg-status-danger-soft p-3 text-sm text-status-danger">
+          {error}
+        </p>
+      )}
       <div className="flex items-center justify-between">
         <div>
           <h2 className="text-xl sm:text-2xl font-bold text-ink tracking-tight">Saved Reports</h2>

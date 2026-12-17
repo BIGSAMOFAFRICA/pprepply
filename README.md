@@ -32,7 +32,7 @@ npm install
 
 ### 2. Set up environment variables
 ```bash
-cp .env.local.example .env.local
+cp .env.example .env
 ```
 
 Fill in your credentials:

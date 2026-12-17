@@ -1,3 +1,5 @@
+import { z } from 'zod';
+
 export interface OpenAIInsightPayload {
   user: {
     login: string;
@@ -14,6 +16,33 @@ export interface OpenAIInsightPayload {
   companyName?: string;
 }
 
+const analysisSchema = z.object({
+  summary: z.string().min(1),
+  keyStrengths: z.array(z.string()),
+  risks: z.array(z.string()),
+  actionPlan: z.array(z.object({
+    title: z.string(),
+    description: z.string(),
+    steps: z.array(z.string()),
+  })),
+  companyMatches: z.array(z.object({
+    name: z.string(),
+    domain: z.string(),
+    fitScore: z.number(),
+    reason: z.string(),
+  })).optional(),
+});
+
+const qualificationSchema = z.object({
+  company: z.string(),
+  probability: z.number(),
+  verdict: z.string(),
+  message: z.string(),
+});
+
+export type GeminiAnalysis = z.infer<typeof analysisSchema>;
+export type GeminiCompanyQualification = z.infer<typeof qualificationSchema>;
+
 function extractJson(content: string) {
   const trimmed = content.trim();
   const fenced = trimmed.match(/```json\s*([\s\S]*?)```/i) || trimmed.match(/```\s*([\s\S]*?)```/i);
@@ -29,7 +58,7 @@ function buildGeminiRequestText(schema: Record<string, unknown>, payload: OpenAI
   });
 }
 
-async function callGemini(text: string, temperature = 0.4) {
+async function callGemini(text: string, temperature = 0.4): Promise<unknown | null> {
   const apiKey = process.env.GEMINI_API_KEY || process.env.OPENAI_API_KEY;
   if (!apiKey) return null;
 
@@ -56,12 +85,17 @@ async function callGemini(text: string, temperature = 0.4) {
     throw new Error(`Gemini API failed: ${error}`);
   }
 
-  const data = await res.json();
-  const candidateText = data.candidates?.[0]?.content?.parts?.[0]?.text ?? '{}';
+  const data = await res.json() as {
+    candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
+  };
+  const candidateText = data.candidates?.[0]?.content?.parts?.[0]?.text;
+  if (!candidateText) {
+    throw new Error('Gemini returned no analysis content.');
+  }
   return extractJson(candidateText);
 }
 
-export async function getOpenAIAnalysis(payload: OpenAIInsightPayload) {
+export async function getOpenAIAnalysis(payload: OpenAIInsightPayload): Promise<GeminiAnalysis | null> {
   const prompt = buildGeminiRequestText({
     summary: 'string',
     keyStrengths: ['string'],
@@ -70,10 +104,11 @@ export async function getOpenAIAnalysis(payload: OpenAIInsightPayload) {
     companyMatches: [{ name: 'string', domain: 'string', fitScore: 0, reason: 'string' }],
   }, payload);
 
-  return callGemini(prompt, 0.4);
+  const result = await callGemini(prompt, 0.4);
+  return result === null ? null : analysisSchema.parse(result);
 }
 
-export async function getOpenAICompanyQualification(payload: OpenAIInsightPayload & { companyName: string }) {
+export async function getOpenAICompanyQualification(payload: OpenAIInsightPayload & { companyName: string }): Promise<GeminiCompanyQualification | null> {
   const prompt = buildGeminiRequestText({
     company: 'string',
     probability: 0,
@@ -81,5 +116,6 @@ export async function getOpenAICompanyQualification(payload: OpenAIInsightPayloa
     message: 'string',
   }, payload);
 
-  return callGemini(prompt, 0.3);
+  const result = await callGemini(prompt, 0.3);
+  return result === null ? null : qualificationSchema.parse(result);
 }

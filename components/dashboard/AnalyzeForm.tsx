@@ -92,17 +92,27 @@ export default function AnalyzeForm() {
   const saveReport = async () => {
     if (!result || saved || saving) return;
     setSaving(true);
+    setError(null);
     try {
       const res = await fetch('/api/github/analyze', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ username: result.user.login, save: true }),
       });
+      const data = await readApiResponse(res);
       if (res.ok) {
         setSaved(true);
+      } else {
+        setError({
+          message: typeof data.error === 'string' ? data.error : 'Failed to save report.',
+          code: typeof data.code === 'string' ? data.code : undefined,
+        });
       }
     } catch (err) {
-      console.warn('[AnalyzeForm] Save report error:', err);
+      setError({
+        message: err instanceof Error ? err.message : 'Failed to save report.',
+        code: 'SAVE_ERROR',
+      });
     } finally {
       setSaving(false);
     }

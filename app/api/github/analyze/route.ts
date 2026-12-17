@@ -6,6 +6,7 @@ import {
   generateSuggestions,
   buildFallbackAIAnalysis,
 } from '@/lib/scoring';
+import { getOpenAIAnalysis } from '@/lib/openai';
 import { prisma } from '@/lib/db';
 import { AnalysisResult, RepoInsight } from '@/types';
 import { AnalyzeRequestSchema } from '@/lib/github-schema';
@@ -32,6 +33,13 @@ export async function POST(req: NextRequest) {
     }
 
     const { username: cleanUsername, save } = parseResult.data;
+
+    if (save && !process.env.DATABASE_URL?.trim()) {
+      return NextResponse.json(
+        { error: 'PostgreSQL is not configured. Set DATABASE_URL before saving reports.', code: 'DATABASE_NOT_CONFIGURED' },
+        { status: 503 }
+      );
+    }
 
     // Fetch user profile and repositories
     const [user, repos] = await Promise.all([
@@ -67,10 +75,46 @@ export async function POST(req: NextRequest) {
     const totalForks = repos.reduce((a, r) => a + (r.forks_count || 0), 0);
 
     const fallback = buildFallbackAIAnalysis(user, repos, languages, score, breakdown);
-    const aiSummary = fallback.summary;
-    const keyStrengths = fallback.keyStrengths;
-    const risks = fallback.risks;
-    const actionPlan = fallback.actionPlan;
+    let aiAnalysis = fallback;
+    try {
+      const geminiAnalysis = await getOpenAIAnalysis({
+        user: {
+          login: user.login,
+          name: user.name,
+          bio: user.bio,
+          followers: user.followers,
+          public_repos: user.public_repos,
+          company: user.company,
+        },
+        score,
+        breakdown,
+        languages: languages.slice(0, 8).map(({ name, percentage }) => ({ name, percentage })),
+        topRepos: topRepos.slice(0, 8).map((repo) => ({
+          name: repo.name,
+          description: repo.description,
+          language: repo.language,
+          stars: repo.stars,
+          forks: repo.forks,
+        })),
+      });
+
+      if (geminiAnalysis) {
+        aiAnalysis = {
+          ...fallback,
+          summary: geminiAnalysis.summary,
+          keyStrengths: geminiAnalysis.keyStrengths,
+          risks: geminiAnalysis.risks,
+          actionPlan: geminiAnalysis.actionPlan,
+        };
+      }
+    } catch (error) {
+      console.warn('[Analyze API] Gemini analysis failed; using local fallback:', error);
+    }
+
+    const aiSummary = aiAnalysis.summary;
+    const keyStrengths = aiAnalysis.keyStrengths;
+    const risks = aiAnalysis.risks;
+    const actionPlan = aiAnalysis.actionPlan;
     const companyMatches = fallback.companyMatches;
 
     const result: AnalysisResult = {
@@ -130,8 +174,11 @@ export async function POST(req: NextRequest) {
           },
         });
       } catch (dbErr) {
-        // Log on server only; do not fail the user's active analysis if DB is offline
         console.error('[Analyze API] DB persistence error:', dbErr);
+        return NextResponse.json(
+          { error: 'Could not save this report to PostgreSQL. Check DATABASE_URL and database availability.', code: 'DATABASE_ERROR' },
+          { status: 503 }
+        );
       }
     }
 
