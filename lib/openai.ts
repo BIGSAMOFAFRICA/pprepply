@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import type { ScoreBreakdown } from '@/types';
 
 export interface OpenAIInsightPayload {
   user: {
@@ -10,7 +11,7 @@ export interface OpenAIInsightPayload {
     company: string | null;
   };
   score: number;
-  breakdown: Record<string, number>;
+  breakdown: ScoreBreakdown;
   languages: Array<{ name: string; percentage: number }>;
   topRepos: Array<{ name: string; description: string | null; language: string | null; stars: number; forks: number }>;
   companyName?: string;
@@ -63,22 +64,35 @@ async function callGemini(text: string, temperature = 0.4): Promise<unknown | nu
   if (!apiKey) return null;
 
   const model = process.env.GEMINI_MODEL || 'gemini-3.1-flash-lite';
-  const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      'x-goog-api-key': apiKey,
+  const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
+  const body = JSON.stringify({
+    contents: [{
+      parts: [{ text }],
+    }],
+    generationConfig: {
+      temperature,
+      responseMimeType: 'application/json',
     },
-    body: JSON.stringify({
-      contents: [{
-        parts: [{ text }],
-      }],
-      generationConfig: {
-        temperature,
-        responseMimeType: 'application/json',
-      },
-    }),
   });
+  let res: Response | undefined;
+
+  for (let attempt = 0; attempt < 2; attempt++) {
+    res = await fetch(url, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-goog-api-key': apiKey,
+      },
+      body,
+    });
+
+    if (res.status !== 503 || attempt === 1) break;
+    await new Promise((resolve) => setTimeout(resolve, 1000));
+  }
+
+  if (!res) {
+    throw new Error('Gemini API request did not return a response.');
+  }
 
   if (!res.ok) {
     const error = await res.text();
